@@ -178,7 +178,7 @@ int main(int argc, char *argv[]) {
     fat_table->count_reserved = 0;
     fat_table->count_allocated = 0;
     
-    /* Checks if input file system image is provided and nothing more or less */
+    /* Checks if the file system image is provided and nothing more or less */
     if (argc != 2) {
         printf("Too many or too few arguments, use: ./diskinfo test.img\n");
         exit(EXIT_FAILURE);
@@ -186,7 +186,7 @@ int main(int argc, char *argv[]) {
 
     file_name = argv[1];
     
-    /* Opens the input file system image */
+    /* Opens the file system image */
     if ((file_ptr = fopen(file_name, "rb")) == NULL) {
         perror("fopen");
         exit(EXIT_FAILURE);

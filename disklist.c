@@ -351,7 +351,7 @@ void read_directory(FILE *file_ptr, struct superblock_t *superblock, struct dir_
 }
 
 /*
-* This outputs all the directory entries in a directory.
+* This method outputs all the directory entries in a directory.
 * @param dir: array of directory entries.
 * @param superblock: pointer to the struct where all the superblock information is stored.
 * @param block_count: number of blocks used to store the directory.
@@ -434,7 +434,7 @@ int main(int argc, char *argv[]) {
         exit(EXIT_FAILURE);
     }
     
-    /* Checks if input file system image is provided and nothing more or less */
+    /* Checks if the file system image and sub_directory in the file system are provided and nothing more or less */
     if (argc != 3) {
         printf("Too many or too few arguments, use: ./diskinfo test.img /sub_Dir\n");
         exit(EXIT_FAILURE);
@@ -445,7 +445,7 @@ int main(int argc, char *argv[]) {
     /* Tokenizes the sub-directories */
     sub_dirs_count = read_path(argv[2], &sub_dirs);
     
-    /* Opens the input file system image */
+    /* Opens the file system image */
     if ((file_ptr = fopen(file_name, "rb")) == NULL) {
         perror("fopen");
         exit(EXIT_FAILURE);
@@ -470,4 +470,10 @@ int main(int argc, char *argv[]) {
     /* Frees dynamically allocated structs and arrays */
     free(superblock);
     free_string_array(sub_dirs, sub_dirs_count);
+
+    /* Closes the file system image */
+    if (fclose(file_ptr) == EOF) {
+        perror("fclose");
+        exit(EXIT_FAILURE);
+    }
 }

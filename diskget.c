@@ -26,6 +26,7 @@
 #define UNUSED_LEN 6
 #define FILE_HEX 3
 #define DIRECTORY_HEX 5
+#define END_VAL 0xffffffff
 
 /*--------------------------------------- Structs ---------------------------------------*/
 
@@ -60,13 +61,6 @@ struct __attribute__((__packed__)) dir_entry_t {
     struct dir_entry_timedate_t modify_time;
     uint8_t                   filename[FILENAME_LEN];
     uint8_t                   unused[UNUSED_LEN];
-};
-
-// Fat table
-struct fat_table_t {
-    int count_free;
-    int count_reserved;
-    int count_allocated; 
 };
 
 /*--------------------------------------- Helper Functions ---------------------------------------*/
@@ -390,31 +384,6 @@ void read_directory(FILE *file_ptr, struct superblock_t *superblock, struct dir_
     }
 }
 
-/*
-* This outputs all the directory entries in a directory.
-* @param dir: array of directory entries.
-* @param superblock: pointer to the struct where all the superblock information is stored.
-* @param block_count: number of blocks used to store the directory.
-* @return Nothing.
-*/
-void output_directory(struct dir_entry_t *dir, struct superblock_t *superblock, uint32_t block_count) {
-    /* Goes through each directory entry of the directory (64 bytes each) until all the associated block are covered */
-    for (int i = 0; (i * DIR_ENTRY_SIZE) < superblock->block_size * block_count; i += 1) {
-        /* Formates and outputs the information */
-        if (dir[i].status != 0) {
-            printf("%c %10d %30s %04d/%02d/%02d %02d:%02d:%02d\n", 
-            hex_to_filetype(dir[i].status), 
-            dir[i].size, 
-            hex_to_filename(dir[i].filename),
-            dir[i].create_time.year,
-            dir[i].create_time.month,
-            dir[i].create_time.day,
-            dir[i].create_time.hour,
-            dir[i].create_time.minute,
-            dir[i].create_time.second);
-        } 
-    }
-}
 
 /*
 * This method recursively searches if the file exists at any level in the root-directory and returns its entry.
@@ -468,11 +437,75 @@ struct dir_entry_t *find_file(FILE *file_ptr, char **path, int path_i, int path_
     return file_entry;
 }
 
+/*
+* This method writes a file from the file system image into the host OS.
+* @param file_ptr: pointer to the file system image.
+* @param file_entry: directory entry for file to be written from the file system image.
+* @param dst_filename: filename of the destination file in the host OS.
+* @param superblock: pointer to the struct where all the superblock information is stored.
+* @return Nothing.
+*/
+void write_file(FILE *file_ptr, struct dir_entry_t *file_entry, char *dst_filename, struct superblock_t *superblock) {
+    FILE *dst_ptr; 
+    uint32_t block_to_read = file_entry->starting_block; /* First block to be read is the starting block */
+    int block_count = 0;
+    int bytes_read = 0;
+    uint8_t block_buf[superblock->block_size];
+
+    /* Creates a file with the provided destination filename or replaces it if it already exists */
+    if ((dst_ptr = fopen(dst_filename, "wb")) == NULL) {
+        perror("fopen");
+        exit(EXIT_FAILURE);
+    }
+
+    /* Reads and writes all the blocks allocated to the file and also checks if it reaches the ending FAT entry (0xffffffff) */
+    while (block_count < file_entry->block_count && block_to_read < END_VAL) {
+        /* Moves the file pointer to the start of the current block */
+        fseek(file_ptr, block_to_read * superblock->block_size, SEEK_SET);
+        
+        /* Reads the block and stores it in the buffer */
+        if (fread(block_buf, sizeof(uint8_t), superblock->block_size, file_ptr) < superblock->block_size) {
+            printf("Failed to read file block.\n");
+            exit(EXIT_FAILURE);
+        } 
+
+        /* If the bytes left to be read are less than a block size then only that many bytes are read */
+        if ((file_entry->size - bytes_read) < superblock->block_size) {
+            bytes_read += fwrite(block_buf, sizeof(uint8_t), file_entry->size - bytes_read, dst_ptr);
+        }
+        /* Otherwise, reads the entire block */
+        else {
+            bytes_read += fwrite(block_buf, sizeof(uint8_t), superblock->block_size, dst_ptr);
+        }
+    
+        /* Moves the file entry to the FAT entry for the current block */
+        fseek(file_ptr, (superblock->fat_start_block * superblock->block_size) + (block_to_read * FAT_ENTRY_SIZE), SEEK_SET);
+
+        /* Reads the FAT entry and makes sure its value is interpreted as big-endian  */
+        /* This entry value is the next block that is allocated to the file unless it's 0xffffffff   */
+        if (fread(&block_to_read, FAT_ENTRY_SIZE, 1, file_ptr) == 0) {
+            printf("Failed to read fat entry.\n");
+            exit(EXIT_FAILURE);
+        }
+        block_to_read = htobe32(block_to_read);
+
+        /* Keeps track of the blocks read so far */
+        block_count ++;
+    }
+
+    /* Closes the destination file */
+    if (fclose(dst_ptr) == EOF) {
+        perror("fclose");
+        exit(EXIT_FAILURE);
+    }
+}
+
 int main(int argc, char *argv[]) { 
     char *file_name;
     FILE *file_ptr; 
     char **path;
     int path_count;
+    char *dest_filename;
     struct superblock_t *superblock;
     struct fat_table_t *fat_table;
     struct dir_entry_t *file_entry = NULL;
@@ -482,17 +515,8 @@ int main(int argc, char *argv[]) {
         perror("malloc");
         exit(EXIT_FAILURE);
     }
-    if ((fat_table =  (struct fat_table_t *) malloc(sizeof(struct fat_table_t))) == NULL) {
-        perror("malloc");
-        exit(EXIT_FAILURE);
-    }
-
-    /* Initializes counters */
-    fat_table->count_free = 0;
-    fat_table->count_reserved = 0;
-    fat_table->count_allocated = 0;
     
-    /* Checks if input file system image is provided and nothing more or less */
+    /* Checks if the file system image, path to the file in the file system, and destination filename are provided and nothing more or less */
     if (argc != 4) {
         printf("Too many or too few arguments, use: ./diskinfo test.img /path_to_file file\n");
         exit(EXIT_FAILURE);
@@ -502,8 +526,10 @@ int main(int argc, char *argv[]) {
 
     /* Tokenizes the sub-directories */
     path_count = read_path(argv[2], &path);
+
+    dest_filename = argv[3];
     
-    /* Opens the input file system image */
+    /* Opens the file system image */
     if ((file_ptr = fopen(file_name, "rb")) == NULL) {
         perror("fopen");
         exit(EXIT_FAILURE);
@@ -520,9 +546,9 @@ int main(int argc, char *argv[]) {
     if (path_count > 0) {
         file_entry = find_file(file_ptr, path, 0, path_count, root_dir, superblock->root_dir_block_count, superblock);
     } 
-    /* Starts writing the file to the current directory in the host if it exusrs  */
+    /* Starts writing the file to the current directory in the host if it exists  */
     if (file_entry != NULL) {
-        printf("%s\n", hex_to_filename(file_entry->filename));
+        write_file(file_ptr, file_entry, dest_filename, superblock);
     }
     /* Otherwise, shows an error message */
     else {
@@ -531,7 +557,12 @@ int main(int argc, char *argv[]) {
     
     /* Frees dynamically allocated structs and arrays */
     free(superblock);
-    free(fat_table);
     free(file_entry);
     free_string_array(path, path_count);
+
+    /* Closes the file system image */
+    if (fclose(file_ptr) == EOF) {
+        perror("fclose");
+        exit(EXIT_FAILURE);
+    }
 }
