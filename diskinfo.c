@@ -20,40 +20,19 @@
 /*--------------------------------------- Constants ---------------------------------------*/
 
 #define FAT_ENTRY_SIZE 4
+#define FS_ID_LEN 8
 
 /*--------------------------------------- Structs ---------------------------------------*/
 
 // Super block
 struct __attribute__((__packed__)) superblock_t {
-    uint8_t  fs_id[8];
+    uint8_t  fs_id[FS_ID_LEN];
     uint16_t block_size;
     uint32_t file_system_block_count;
     uint32_t fat_start_block;
     uint32_t fat_block_count;
     uint32_t root_dir_start_block;
     uint32_t root_dir_block_count;
-};
-
-// Time and date entry
-struct __attribute__((__packed__)) dir_entry_timedate_t {
-    uint16_t year;
-    uint8_t  month;
-    uint8_t  day;
-    uint8_t  hour;
-    uint8_t  minute;
-    uint8_t  second;
-};
-
-// Directory entry
-struct __attribute__((__packed__)) dir_entry_t {
-    uint8_t                   status;
-    uint32_t                  starting_block;
-    uint32_t                  block_count;
-    uint32_t                  size;
-    struct dir_entry_timedate_t create_time;
-    struct dir_entry_timedate_t modify_time;
-    uint8_t                   filename[31];
-    uint8_t                   unused[6];
 };
 
 // Fat table
@@ -67,13 +46,13 @@ struct fat_table_t {
 
 /*
 * This method reads the file system superblock.
-* @param file_ptr: Pointer to the file system image.
-* @param superblock: Pointer to the superblock struct to store all relevant information.
+* @param file_ptr: pointer to the file system image.
+* @param superblock: pointer to the superblock struct to store all relevant information.
 * @return Nothing.
 */
 void read_superblock(FILE *file_ptr, struct superblock_t *superblock) {
     /* Reads file system id */
-    if (fread(superblock->fs_id, sizeof(uint8_t), 8, file_ptr) < 8) {
+    if (fread(superblock->fs_id, sizeof(uint8_t), FS_ID_LEN, file_ptr) < FS_ID_LEN) {
         printf("Failed to read file system id.\n");
         exit(EXIT_FAILURE);
     } 
@@ -123,9 +102,9 @@ void read_superblock(FILE *file_ptr, struct superblock_t *superblock) {
 
 /*
 * This method reads the fat table.
-* @param file_ptr: Pointer to the file system image.
-* @param fat_table: Pointer to the fat table struct to store the count of free, reserved, and allocated blocks.
-* @param superblock: Pointer to the superblock struct to store all relevant information.
+* @param file_ptr: pointer to the file system image.
+* @param fat_table: pointer to the fat table struct to store the count of free, reserved, and allocated blocks.
+* @param superblock: pointer to the struct where all the superblock information is stored.
 * @return Nothing.
 */
 void read_fat_table(FILE *file_ptr, struct fat_table_t *fat_table, struct superblock_t *superblock) {
@@ -158,8 +137,8 @@ void read_fat_table(FILE *file_ptr, struct fat_table_t *fat_table, struct superb
 
 /*
 * This method displays displays information about the file system.
-* @param fat_table: Pointer to the fat table struct to store the count of free, reserved, and allocated blocks.
-* @param superblock: Pointer to the superblock struct to store all relevant information.
+* @param fat_table: pointer to the struct where the count of free, reserved, and allocated blocks is stored.
+* @param superblock: pointer to the struct where all the superblock information is stored.
 * @return Nothing.
 */
 void show_disk_info(struct fat_table_t *fat_table, struct superblock_t *superblock) {
@@ -221,4 +200,10 @@ int main(int argc, char *argv[]) {
     /* Frees dynamically allocated  structs */
     free(superblock);
     free(fat_table);
+
+    /* Closes the input file system image */
+    if (fclose(file_ptr) == EOF) {
+        perror("fclose");
+        exit(EXIT_FAILURE);
+    }
 }
