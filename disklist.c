@@ -62,13 +62,6 @@ struct __attribute__((__packed__)) dir_entry_t {
     uint8_t                   unused[UNUSED_LEN];
 };
 
-// Fat table
-struct fat_table_t {
-    int count_free;
-    int count_reserved;
-    int count_allocated; 
-};
-
 /*--------------------------------------- Helper Functions ---------------------------------------*/
 
 /*
@@ -167,12 +160,12 @@ void populate_timedate(FILE *file_ptr, struct dir_entry_timedate_t *dir_entry_ti
 /*--------------------------------------- Main Functions ---------------------------------------*/
 
 /*
-* This method reads and stores an array of sub-directories the user inputs.
-* @param input: sub-directories user inputs.
-* @param command: array used to store the tokenized sub-directories.
-* @return int: number of sub-directories read.
+* This method reads and stores an array of the path the user inputs.
+* @param input: path user inputs.
+* @param command: array used to store the tokenized sub-directories/files.
+* @return int: number of sub-directories/files read.
 */
-int read_sub_dirs(char *input, char ***sub_dirs) {
+int read_path(char *input, char ***sub_dirs) {
     char *token;
     char **temp_sub_dirs;
     int num_tokens = 0;
@@ -204,7 +197,7 @@ int read_sub_dirs(char *input, char ***sub_dirs) {
             exit(EXIT_FAILURE);
         }
         *sub_dirs = temp_sub_dirs;
-        token = strtok(NULL, " ");
+        token = strtok(NULL, "/");
     }
     /* NULL terminates once all sub_dirs token are read. */
     (*sub_dirs)[num_tokens] = NULL;
@@ -434,22 +427,12 @@ int main(int argc, char *argv[]) {
     char **sub_dirs;
     int sub_dirs_count;
     struct superblock_t *superblock;
-    struct fat_table_t *fat_table;
 
     /* Dynamically allocates the structs */
     if ((superblock = (struct superblock_t *) malloc(sizeof(struct superblock_t))) == NULL) {
         perror("malloc");
         exit(EXIT_FAILURE);
     }
-    if ((fat_table =  (struct fat_table_t *) malloc(sizeof(struct fat_table_t))) == NULL) {
-        perror("malloc");
-        exit(EXIT_FAILURE);
-    }
-
-    /* Initializes counters */
-    fat_table->count_free = 0;
-    fat_table->count_reserved = 0;
-    fat_table->count_allocated = 0;
     
     /* Checks if input file system image is provided and nothing more or less */
     if (argc != 3) {
@@ -460,7 +443,7 @@ int main(int argc, char *argv[]) {
     file_name = argv[1];
 
     /* Tokenizes the sub-directories */
-    sub_dirs_count = read_sub_dirs(argv[2], &sub_dirs);
+    sub_dirs_count = read_path(argv[2], &sub_dirs);
     
     /* Opens the input file system image */
     if ((file_ptr = fopen(file_name, "rb")) == NULL) {
@@ -486,6 +469,5 @@ int main(int argc, char *argv[]) {
     
     /* Frees dynamically allocated structs and arrays */
     free(superblock);
-    free(fat_table);
     free_string_array(sub_dirs, sub_dirs_count);
 }
