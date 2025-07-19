@@ -1,8 +1,8 @@
 /* 
- * diskinfo program
+ * disklist program
  * CSC 360, Summer 2025
  *
- * A program that displays information about the file system. 
+ * A program that displays the contents of the root directory or a given sub-directory in the file system. 
  */
 
 /*--------------------------------------- Libararies ---------------------------------------*/
@@ -124,7 +124,7 @@ void populate_timedate(FILE *file_ptr, struct dir_entry_timedate_t *dir_entry_ti
             printf("Failed to read root directory entry creation year.\n");
             exit(EXIT_FAILURE);
     }
-    dir_entry_timedate->year = htobe16(dir_entry_timedate->year);
+    dir_entry_timedate->year = be16toh(dir_entry_timedate->year);
 
     /* Reads month */
     if (fread(&(dir_entry_timedate->month), sizeof(dir_entry_timedate->month), 1, file_ptr) == 0) {
@@ -224,42 +224,42 @@ void read_superblock(FILE *file_ptr, struct superblock_t *superblock) {
         printf("Failed to read block_size.\n");
         exit(EXIT_FAILURE);
     }
-    superblock->block_size = htobe16(superblock->block_size);
+    superblock->block_size = be16toh(superblock->block_size);
 
     /* Reads file system block count and makes sure its value is read as big-endian */
     if (fread(&(superblock->file_system_block_count), sizeof(superblock->file_system_block_count), 1, file_ptr) == 0) {
         printf("Failed to read file_system_block_count.\n");
         exit(EXIT_FAILURE);
     }
-    superblock->file_system_block_count = htobe32(superblock->file_system_block_count);
+    superblock->file_system_block_count = be32toh(superblock->file_system_block_count);
 
     /* Reads file system fat start block and makes sure its value is read as big-endian */
     if (fread(&(superblock->fat_start_block), sizeof(superblock->fat_start_block), 1, file_ptr) == 0) {
         printf("Failed to read fat_start_block.\n");
         exit(EXIT_FAILURE);
     }
-    superblock->fat_start_block = htobe32(superblock->fat_start_block);
+    superblock->fat_start_block = be32toh(superblock->fat_start_block);
 
     /* Reads file system fat block count and makes sure its value is read as big-endian */
     if (fread(&(superblock->fat_block_count), sizeof(superblock->fat_block_count), 1, file_ptr) == 0) {
         printf("Failed to read fat_block_count.\n");
         exit(EXIT_FAILURE);
     }
-    superblock->fat_block_count = htobe32(superblock->fat_block_count);
+    superblock->fat_block_count = be32toh(superblock->fat_block_count);
 
     /* Reads file system root directory start block and makes sure its value is read as big-endian */
     if (fread(&(superblock->root_dir_start_block), sizeof(superblock->root_dir_start_block), 1, file_ptr) == 0) {
         printf("Failed to read root_dir_start_block.\n");
         exit(EXIT_FAILURE);
     }
-    superblock->root_dir_start_block = htobe32(superblock->root_dir_start_block);
+    superblock->root_dir_start_block = be32toh(superblock->root_dir_start_block);
 
     /* Reads file system root directory block count and makes sure its value is read as big-endian */
     if (fread(&(superblock->root_dir_block_count), sizeof(superblock->root_dir_block_count), 1, file_ptr) == 0) {
         printf("Failed to read root_dir_block_count.\n");
         exit(EXIT_FAILURE);
     }
-    superblock->root_dir_block_count = htobe32(superblock->root_dir_block_count);
+    superblock->root_dir_block_count = be32toh(superblock->root_dir_block_count);
 }
 
 /*
@@ -306,21 +306,21 @@ void read_directory(FILE *file_ptr, struct superblock_t *superblock, struct dir_
             printf("Failed to read directory entry starting_block.\n");
             exit(EXIT_FAILURE);
         }
-        buf->starting_block = htobe32(buf->starting_block);
+        buf->starting_block = be32toh(buf->starting_block);
 
         /* Reads directory entry block count and makes sure its value is read as big-endian */
         if (fread(&(buf->block_count), sizeof(buf->block_count), 1, file_ptr) == 0) {
             printf("Failed to read directory entry block_count.\n");
             exit(EXIT_FAILURE);
         }
-        buf->block_count = htobe32(buf->block_count);
+        buf->block_count = be32toh(buf->block_count);
 
         /* Reads directory entry size and makes sure its value is read as big-endian */
         if (fread(&(buf->size), sizeof(buf->size), 1, file_ptr) == 0) {
             printf("Failed to read directory entry size.\n");
             exit(EXIT_FAILURE);
         }
-        buf->size = htobe32(buf->size);
+        buf->size = be32toh(buf->size);
 
         /* Reads and populates structs for directory entry create and modify time */
         populate_timedate(file_ptr, create_time_buf);
@@ -418,11 +418,12 @@ void find_and_output_sub_directory(FILE *file_ptr, char **sub_dirs, int sub_dirs
     /* If at any point a sub-directory is not found, recursion stops and error message is shown */
     if (!sub_dir_found) {
         printf("Sub-directory not found.\n");
+        exit(EXIT_FAILURE);
     }
 }
 
 int main(int argc, char *argv[]) { 
-    char *file_name;
+    char *file_system;
     FILE *file_ptr; 
     char **sub_dirs;
     int sub_dirs_count;
@@ -440,18 +441,18 @@ int main(int argc, char *argv[]) {
         exit(EXIT_FAILURE);
     }
 
-    file_name = argv[1];
+    file_system = argv[1];
 
     /* Tokenizes the sub-directories */
     sub_dirs_count = read_path(argv[2], &sub_dirs);
     
     /* Opens the file system image */
-    if ((file_ptr = fopen(file_name, "rb")) == NULL) {
+    if ((file_ptr = fopen(file_system, "rb")) == NULL) {
         perror("fopen");
         exit(EXIT_FAILURE);
     }
     
-    /* Extracts and outputs file system information */
+    /* Extracts file system information */
     read_superblock(file_ptr, superblock);
     
     /* Creates and populates an array of directory entries for the root directory */

@@ -62,42 +62,42 @@ void read_superblock(FILE *file_ptr, struct superblock_t *superblock) {
         printf("Failed to read block_size.\n");
         exit(EXIT_FAILURE);
     }
-    superblock->block_size = htobe16(superblock->block_size);
+    superblock->block_size = be16toh(superblock->block_size);
 
     /* Reads file system block count and makes sure its value is read as big-endian */
     if (fread(&(superblock->file_system_block_count), sizeof(superblock->file_system_block_count), 1, file_ptr) == 0) {
         printf("Failed to read file_system_block_count.\n");
         exit(EXIT_FAILURE);
     }
-    superblock->file_system_block_count = htobe32(superblock->file_system_block_count);
+    superblock->file_system_block_count = be32toh(superblock->file_system_block_count);
 
     /* Reads file system fat start block and makes sure its value is read as big-endian */
     if (fread(&(superblock->fat_start_block), sizeof(superblock->fat_start_block), 1, file_ptr) == 0) {
         printf("Failed to read fat_start_block.\n");
         exit(EXIT_FAILURE);
     }
-    superblock->fat_start_block = htobe32(superblock->fat_start_block);
+    superblock->fat_start_block = be32toh(superblock->fat_start_block);
 
     /* Reads file system fat block count and makes sure its value is read as big-endian */
     if (fread(&(superblock->fat_block_count), sizeof(superblock->fat_block_count), 1, file_ptr) == 0) {
         printf("Failed to read fat_block_count.\n");
         exit(EXIT_FAILURE);
     }
-    superblock->fat_block_count = htobe32(superblock->fat_block_count);
+    superblock->fat_block_count = be32toh(superblock->fat_block_count);
 
     /* Reads file system root directory start block and makes sure its value is read as big-endian */
     if (fread(&(superblock->root_dir_start_block), sizeof(superblock->root_dir_start_block), 1, file_ptr) == 0) {
         printf("Failed to read root_dir_start_block.\n");
         exit(EXIT_FAILURE);
     }
-    superblock->root_dir_start_block = htobe32(superblock->root_dir_start_block);
+    superblock->root_dir_start_block = be32toh(superblock->root_dir_start_block);
 
     /* Reads file system root directory block count and makes sure its value is read as big-endian */
     if (fread(&(superblock->root_dir_block_count), sizeof(superblock->root_dir_block_count), 1, file_ptr) == 0) {
         printf("Failed to read root_dir_block_count.\n");
         exit(EXIT_FAILURE);
     }
-    superblock->root_dir_block_count = htobe32(superblock->root_dir_block_count);
+    superblock->root_dir_block_count = be32toh(superblock->root_dir_block_count);
 }
 
 /*
@@ -122,7 +122,7 @@ void read_fat_table(FILE *file_ptr, struct fat_table_t *fat_table, struct superb
         }
         
         /* Makes sure its value is interpreted as big-endian. */
-        buf = htobe32(buf);
+        buf = be32toh(buf);
 
         /* Interprets the fat entry */
         if (buf == 0) {
@@ -157,7 +157,7 @@ void show_disk_info(struct fat_table_t *fat_table, struct superblock_t *superblo
 }
 
 int main(int argc, char *argv[]) { 
-    char *file_name;
+    char *file_system;
     FILE *file_ptr; 
     int file_len;
     struct superblock_t *superblock;
@@ -184,10 +184,10 @@ int main(int argc, char *argv[]) {
         exit(EXIT_FAILURE);
     }
 
-    file_name = argv[1];
+    file_system = argv[1];
     
     /* Opens the file system image */
-    if ((file_ptr = fopen(file_name, "rb")) == NULL) {
+    if ((file_ptr = fopen(file_system, "rb")) == NULL) {
         perror("fopen");
         exit(EXIT_FAILURE);
     }
